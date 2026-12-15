@@ -3,6 +3,7 @@ name: Python application landing page
 on:
   push:
     branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,47 +11,51 @@ permissions:
 
 jobs:
   build:
-
-    # Levanta runer
     runs-on: ubuntu-latest
-    # Descarga e instala python
+
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v3
-      with:
-        python-version: "3.14"
+      - uses: actions/checkout@v4
 
-    - name: Install dependencies
-      run: pip install -r requirements.txt
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-    #Bloque de pruebas automatizadas
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-    - name: Construir imagen de docker
-      run: docker build -t ghcr.io/walter-ux-byte/ci-cd-cuarto-a:1.0.0 .
-    
-    - name: Login en GHCR
-      run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Lint with flake8
+        run: flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
 
-    - name: Subir la imagen, publicar la imagen creada 1
-      run: docker push ghcr.io/walter-ux-byte/ci-cd-cuarto-a:1.0.0
+      - name: Construir imagen de docker
+        run: docker build -t ghcr.io/walter-ux-byte/ci-cd-cuarto-a:1.0.0 .
 
-    - name: Probrar conexion ssh
-      uses: appleboy/ssh-action@v1
-      with:
-        host: ${{ secrets.VPS_HOST }}
-        username: ${{ secrets.VPS_USER }}
-        password: ${{ secrets.PASSWOR_USER }}
-        port: ${{ secrets.VPS_PORT }}
-        script: |
-          echo "✅ Conexión exitosa desde GitHub Actions"
-          ls
-    - name: Pasar a  archivos via scp
-      uses: appleboy/scp-action@v1
-      with:
-        host: ${{ secrets.VPS_HOST }}
-        username: ${{ secrets.VPS_USER }}
-        password: ${{ secrets.PASSWOR_USER }}
-        port: ${{ secrets.VPS_PORT }}
-        source: "Dockerfile,requirements.txt"
-        target: "/home/${{secrets.VPS_USER}}/python"
+      - name: Login en GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Subir la imagen, publicar la imagen creada 1
+        run: docker push ghcr.io/walter-ux-byte/ci-cd-cuarto-a:1.0.0
+
+      - name: Probrar conexion ssh
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.PASSWOR_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          script: |
+            echo "✅ Conexión exitosa desde GitHub Actions"
+            mkdir -p /home/${{ secrets.VPS_USER }}/python
+            ls -la
+
+      - name: Pasar archivos via scp
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.PASSWOR_USER }}
+          port: ${{ secrets.VPS_PORT }}
+          source: "Dockerfile,requirements.txt,stack.yml"
+          target: "/home/${{ secrets.VPS_USER }}/python"
